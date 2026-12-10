@@ -47,8 +47,7 @@
 import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import z from '@deepseek-ai/schemastery';
-import { createUserMessage } from '@deepseek-ai/dsh-llm';
+import { prepareLlm, userMessage } from './llm-module.js';
 import { discoverAgents, renderAgentContent } from './agents.js';
 import {
   normalizeAliases,
@@ -77,7 +76,20 @@ import {
 export const name = 'claude-compat';
 export const inject = ['skills'];
 
-export const Config = z.object({
+// @deepseek-ai/schemastery is a peer. Importing it statically means a profile
+// migrated with `autoInstallPeers: false` never reaches apply() (issue #15), and
+// no plugin code can report that. Cordis treats a missing `Config` as "no schema"
+// (`if (!runtime.Config) return config`), so this degrades to unvalidated config.
+const z = await (async () => {
+  try { return (await import('@deepseek-ai/schemastery')).default; }
+  catch {
+    console.warn('dsh-claude-compat: @deepseek-ai/schemastery is not installed, so plugin config is not validated. '
+      + 'Run `npx dsh-claude-compat-doctor` to fix the profile.');
+    return undefined;
+  }
+})();
+
+export const Config = z === undefined ? undefined : z.object({
   projectRootMarkers: z.array(z.string()).default(['.git']),
   // DSH dedupes by rank ascending (lower wins). 50 beats the DSH-native
   // project roots (100/200) and the bundled root (600) — project .claude wins
@@ -148,12 +160,74 @@ Notes:
 - \`/reload-cc-plugins\` and \`/reload-skills\` are aliases.`;
 
 export function apply(ctx, config = {}) {
+  try {
+    return activate(ctx, config);
+  } catch (error) {
+    activation = {
+      ok: false,
+      at: new Date().toISOString(),
+      error: { message: String(error?.message ?? error), stack: String(error?.stack ?? '') },
+    };
+    // The boot audit reports an inactive optional entry as one warning line at the
+    // end of a long startup log, where nobody looks. This line carries the plugin's
+    // own prefix, so it greps — and `status` returns the same object.
+    console.error(`dsh-claude-compat: activation failed: ${activation.error.message}\n${activation.error.stack}`);
+    throw error;
+  }
+}
+
+// Last activation outcome. A failed apply() may have registered part of its
+// surface before throwing (the compatibility service registers before the hook
+// bridges), so `/api/claude-compat` can answer while the entry is dead. `status`
+// reads this to tell those two states apart (issue #15).
+let activation = { ok: true, at: new Date().toISOString(), error: undefined };
+
+/** The last activation attempt; `ok: false` carries the message and stack. */
+export function activationStatus() {
+  return { ...activation };
+}
+
+// Every peer this plugin loads. All of them resolve lazily now, so a profile
+// migrated with `autoInstallPeers: false` degrades a feature instead of killing
+// the entry — but the user still needs to know which one is absent, so `status`
+// reports resolvability.
+// test/client-activation.test.js keeps this list equal to package.json's peers.
+const PEERS = [
+  '@deepseek-ai/cordis',
+  '@deepseek-ai/dsh-client-connection',
+  '@deepseek-ai/dsh-llm',
+  '@deepseek-ai/dsh-mcp-client',
+  '@deepseek-ai/dsh-sandbox',
+  '@deepseek-ai/dsh-session',
+  '@deepseek-ai/dsh-skill',
+  '@deepseek-ai/schemastery',
+];
+
+/**
+ * Resolve each peer to its URL, or to why it cannot be found. Resolution only —
+ * nothing is imported, so this is safe to call from a status read.
+ * @returns {Record<string, string|null>} absolute URL, or null when missing
+ */
+export function dependencyReport() {
+  const report = {};
+  for (const specifier of PEERS) {
+    try { report[specifier] = import.meta.resolve(specifier); }
+    catch (error) {
+      report[specifier] = error?.code === 'ERR_MODULE_NOT_FOUND' ? null : String(error?.code ?? error?.message ?? error);
+    }
+  }
+  return report;
+}
+
+function activate(ctx, config = {}) {
+  activation = { ok: true, at: new Date().toISOString(), error: undefined };
   // A bad location variable disables the plugin with one clear message, not a
   // stack trace at the first catalog read.
   try {
     validateClaudeLocationEnv(config);
   } catch (error) {
     console.error(`dsh-claude-compat: not activated. ${error.message}`);
+    activation = { ok: false, at: new Date().toISOString(), error: { message: error.message, stack: '' } };
     return;
   }
   // One-shot "found this useful? star it" nudge, surfaced exactly where the
@@ -166,6 +240,10 @@ export function apply(ctx, config = {}) {
     }
   } catch { /* the nudge must never break plugin activation */ }
 
+  // Warm the optional peer now: hooks fire long after activation, so the one
+  // asynchronous import is settled by the time a message is built.
+  void prepareLlm();
+
   let provider;
   if (config.enableSkills !== false) {
     ctx.skills.registerProvider((control) => {
@@ -176,7 +254,8 @@ export function apply(ctx, config = {}) {
   // Management remains available when only the skill bridge is switched off.
   if (config.enablePluginManager !== false) {
     const invalidate = () => provider?.control?.invalidate();
-    const manager = registerCompatibilityService(ctx, config, invalidate);
+    const manager = registerCompatibilityService(ctx, config, invalidate,
+      { diagnostics: () => ({ activation: activationStatus(), deps: dependencyReport() }) });
     registerManagerCommands(ctx, config, () => provider, manager);
   }
   // The rules section registers first, and the hooks after it, so the order of their
@@ -515,13 +594,12 @@ function registerRulesSection(ctx, config, onLoaded) {
     const decision = await next();
     if (decision.kind !== 'enter') return decision;
     const present = (list) => list.some((m) => m?.source?.kind === CLAUDE_COMPAT_SOURCE_KIND);
-    // dsh 0.1.2 made the event log private — exact lookup is eventAt(seq),
-    // the same API dsh core uses for its own surface scans. Legacy dsh
-    // exposed a plain session.events array; keep an optional fallback.
+    // The event log is private: exact lookup is eventAt(seq), the same API dsh
+    // core uses for its own surface scans.
     const alreadyInjected = present(messages)
       || present(decision.messages)
       || agent.session.surface.nodes.some((seq) => {
-        const event = agent.session.eventAt?.(seq) ?? agent.session.events?.[seq];
+        const event = agent.session.eventAt?.(seq);
         return event?.type === 'user/message'
           && event.data?.source?.kind === CLAUDE_COMPAT_SOURCE_KIND;
       });
@@ -538,7 +616,7 @@ function registerRulesSection(ctx, config, onLoaded) {
       // of the message array. Not in system prompt.
       const message = text === ''
         ? undefined
-        : createUserMessage({
+        : userMessage({
           content: [{ type: 'text', text }],
           source: { kind: CLAUDE_COMPAT_SOURCE_KIND, form: 'rules' },
         });

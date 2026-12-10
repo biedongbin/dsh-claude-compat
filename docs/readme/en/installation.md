@@ -5,6 +5,7 @@
 - DSH with a profile (e.g. `web`)
 - A project using Claude Code conventions: `.claude/skills/`, `.claude/commands/`, `.claude/rules/`, `.claude/agents/`, `.claude/settings.json`, and a project-root `.mcp.json` (all optional; `~/.claude/` equivalents are also picked up)
 - `pnpm` on `PATH` — `dsh plugin` is a thin pnpm forwarder
+- Optional peers: every `@deepseek-ai/*` package this plugin uses is resolved lazily and declared optional, so a profile that never installed them still activates; the feature that needs a missing one is switched off. `npx dsh-claude-compat-doctor` lists what is missing
 
 ## Install / Update
 

@@ -43,7 +43,7 @@
 
 **命令行安装**
 
-需要 **DSH 0.2.1-rc.2 或 0.2.2-rc.1**，且 `PATH` 中可用 `pnpm`；推荐 **Node.js 24**。
+需要 **DSH `>=0.2.2-rc.5 <0.3.0-0`**——现阶段只保证 `0.2.2-rc.5`，更早的 `0.2.x` 不再考虑——且 `PATH` 中可用 `pnpm`；推荐 **Node.js 24**。`npm run check:runtimes` 会逐项探测该版本是否仍提供本插件调用的 API。
 
 ```bash
 dsh plugin --profile web add dsh-claude-compat@latest
@@ -60,6 +60,20 @@ dsh web
 | `/cc-export` | 将 DSH 技能导出到 Claude Code |
 
 [更多安装方式](docs/readme/zh-cn/installation.md) · [完整命令用法](docs/readme/zh-cn/commands.md)
+
+### 插件启用失败怎么办
+
+DSH 把"可选条目未激活"只报成一行 `web boot: N entries did not activate`，不带原因。先跑诊断：
+
+```bash
+npx dsh-claude-compat-doctor
+```
+
+它会在插件目录和 DSH 自身的安装树里逐个解析 peer，`autoInstallPeers: false` 迁移来的 profile 能立刻定位到缺哪个包。如果失败的是浏览器那一半，原因留在页面上：
+
+```js
+copy(document.body.innerText)   // 在出错页面的 DevTools 控制台执行
+```
 
 ## 使用文档
 

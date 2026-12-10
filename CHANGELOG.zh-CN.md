@@ -4,6 +4,29 @@
 
 本项目所有重要变更记录于此。版本遵循 [SemVer](https://semver.org/)。
 
+## [2.0.1] — 2026-12-10
+
+### 修复
+- **DSH 升级一个 rc 不再让本包看起来「用不了」。** `@deepseek-ai/dsh-session`、`dsh-sandbox`、`dsh-client-connection` 三个 `peerDependencies` 原先钉死为两项列表 `0.2.1-rc.2 || 0.2.2-rc.1`，宿主升到 `0.2.2-rc.5` 就落在所有候选之外。宿主机兼容性预检会把「精确钉版」当作作者声明的上界，因此判定为**确证不兼容**——从发现页隐藏并阻止更新——尽管 `engines.dsh` 与代码本身都没问题。三个 peer 现在与 engine 使用同一段前向兼容范围，本次为 `>=0.2.2-rc.4 <0.3.0-0`（见下方支持窗口说明）。
+- **engine 上界不再放进 0.3 的预发布版。** `>=0.2.1-rc.2 <0.3.0` 在含预发布语义下会接受 `0.3.0-rc.1`；真正属于 0.2.x 系列的上界是 `<0.3.0-0`。`engines.dsh` 现与 peer 使用同一范围。
+- **激活失败现在会自己说话（issue #15）。** 浏览器条目失败时，DSH 启动遮罩只渲染条目名，审计算出的原因永远到不了用户眼前。客户端半边现在接住自己的 `apply()` 异常，把 message 与 stack 写进一个零依赖横幅、`window.__DSH_CLAUDE_COMPAT_BOOT_ERROR__` 与控制台，**然后照旧让 fiber 失败**。宿主半边打印带堆栈的 `dsh-claude-compat: activation failed:`，`status` 额外返回 `activation` 与逐个解析 peer 的 `deps`——正是 issue #15 无法区分的两种状态。
+- **`dsh-claude-compat-doctor` 在重启前就点出缺失的 peer。** `autoInstallPeers: false` 迁移来的 profile 会在 import 阶段失败，那里跑不到任何插件代码；新诊断脚本从插件树与 DSH 自身树逐个解析 peer，校验 `exports["./client"]` 存在且按包名注册，并直接给出修复命令。
+- **缺 peer 不再阻断条目加载（issue #15）。** 八个 `@deepseek-ai/*` peer 全部改为 `await import()`，从没装过它们的 profile 也能走到 `apply()`。缺 `schemastery` 降级为不校验配置（Cordis 把缺失的 `Config` 视为「无 schema」）；缺 `dsh-llm` 降级到本地消息构造器，产出同样的冻结用户消息；`src/mcp.js` 一直在 import 却从未声明过的 `dsh-mcp-client` 现在是声明的可选 peer，并出现在 `status` 与诊断脚本里。`test/version-compat.test.js` 会拒绝任何新出现的静态 peer import。
+- **Claude 桥接侧栏入口恢复（issue #15 的真浏览器根因）。** `sidebar.panellist` 不是可随意注册的顶层 slot：它由 `dsh-client-ui-sidebar` 在**自己的 apply 里**声明，槽服务对未声明的名字直接抛 `slot "…" is not declared (a parent entry's children table must declare it)`。本条目带 `immediately`，会先激活、先抛错，于是每次启动都丢掉进入库存页的唯一入口。现在它与其余条件面板一样，等声明完成再注册。这个问题是靠真正启动 `0.2.2-rc.5` 的 `dsh web` 并用 CDP 驱动才发现的——当时所有单元测试都是绿的，而面板根本打不开。
+- **`npm run check:smoke` 用真浏览器验证。** `scripts/smoke-real-client.mjs` 通过 CDP 打开已启动的界面，断言六件 stub 看不见的事：入口激活、无失败横幅、每个已声明的 slot 都注册成功、界面能渲染、侧栏入口可点击、库存面板能挂载。它是上面那类故障的回归闸门。
+- **一个不支持的 slot 不再连带整个面板集（issue #15）。** 每个 slot 独立注册，`slots.inject` 先做特征检测，locale 服务缺失时降级为显示字典键。只有当宿主的 slot 服务一个都注册不了时才让条目失败——那一种仍然会拉起横幅，因为「显示已启用却毫无 UI」比 visibly broken 更糟。
+
+### 变更
+- **所有 peer 都声明为 optional，因为代码已证明没有它们也能运行。** 宿主兼容性只由 `engines.dsh` 决定——`dsh-app-boot` 仅在 `engines.dsh` 缺失时才读 `peerDependencies`——所以 optional 标记不再会掩盖版本不匹配；它的作用是阻止安装器把宿主包的**第二份副本**（例如 `dsh-llm`）塞进 profile，而那正是 `link:` 绕过方案造成的双实例问题。
+- **支持窗口收窄到单个发布版：`0.2.2-rc.5`。** `engines.dsh` 与三个带范围的 peer 下界改为 `0.2.2-rc.5`、上界仍是 `<0.3.0-0`，即只支持当前发布版，更早的 `0.2.x` 不在范围内。0.2.2 之前的兼容分支一并删除：工具执行器不再保留单次调用契约（必须有 `setExecutor`，缺了会明确报出而不是靠猜绕过），规则段不再读 0.1.2 之前的公开事件数组。`devDependencies` 同步升到 `0.2.2-rc.5`，`npm run check` 因此跑在受支持的运行时上，而不是包已不再声明的版本。`npm run check:runtimes` 会拉取该版本，逐项确认本插件调用的符号仍然存在；`dsh-claude-compat-doctor` 会报告当前宿机是否落在窗口内——低于下界正是预检会判成「确证不兼容」的情形。
+- **「只验证两个精确 DSH 版本」现在只约束测试，不再约束清单声明。** 只声明两个已验证版本，会让桥接每次随 rc 升级而失效——这正是本插件 engine 范围早已修过的同一类故障。对外声明改为 `0.2.x` 整条系列；验证记录中列出的两个版本仍然是实际跑过的版本。
+
+### 验证
+- `npm run check` 在受支持的运行时上通过：**871 个测试，869 通过，0 失败，2 跳过**（跳过项需要可选 AgentLoop testkit），`devDependencies` 解析到 `0.2.2-rc.5`。`test/client-activation.test.js` 端到端锁住两种形态——面板集降级，以及在完全没有 `@deepseek-ai` peer 的子进程里仍能激活；`test/version-compat.test.js` 守住 peer 的动态加载、下界加开区间上界，并在 0.2.2 之前的分支重新出现时失败。
+- `npm run check:runtimes` 通过：`0.2.2-rc.5` 提供本插件调用的全部七项契约（`setExecutor`、`registerProvider`、`createUserMessage`、`BlockAssembler`、`approveEscalation`、`clientRequestSchema`、MCP 客户端默认导出）。从 rc.1 到 rc.5 **不需要任何源码改动**。
+- `npm run check:smoke` 在 `0.2.2-rc.5` 的真实 `dsh web` 上通过：6/6，侧栏入口能打开库存面板（插件 19、技能 146、Agents 37）。抓出该 slot 缺陷的那次运行输出的是 `slot "sidebar.panellist" is not declared` 与 `dcc = 0`，也就是本次修掉的故障。
+- 贡献者需用 `npm install --legacy-peer-deps` 安装：DSH `0.2.2-rc.5` 自身的 peer 构成 npm 解不开的环，因此仓库显式钉住 `dsh-agent`、`dsh-error`、`dsh-system-prompt`、`dsh-user-approval` 与两个 cordis 插件。缺了它们会有 11 个测试因 import 失败而红——与 issue #15 同一类故障。
+
 ## [2.0.0] — 2026-11-17
 
 ### 升级须知与 1.3.0 说明更正

@@ -167,6 +167,10 @@ export function createCompatibilityService(ctx, config, invalidate, deps = {}) {
         } catch (error) { transport = { path: '/api/claude-compat', ready: false, error: error.message }; }
       }
       return { ok: true, version: manifest.version, cwd, ...(transport ? { transport } : {}),
+        // Activation state of this entry and the resolvability of every peer. A
+        // failed apply() can still leave the transport answering, so this is what
+        // separates "bridge alive" from "entry activated" (issue #15).
+        ...(deps.diagnostics?.() ?? {}),
         userClaudeDir: resolveUserClaudeDir(config.userClaudeDir),
         pluginsRoot: resolveClaudePluginsRoot(config.pluginsRoot, config.userClaudeDir),
         nativeSessions: Boolean(serviceOf(ctx, 'sessionPersistence')),
@@ -450,8 +454,8 @@ export function createCompatibilityService(ctx, config, invalidate, deps = {}) {
   return { execute, call, dispose };
 }
 
-export function registerCompatibilityService(ctx, config, invalidate) {
-  const service = createCompatibilityService(ctx, config, invalidate);
+export function registerCompatibilityService(ctx, config, invalidate, deps = {}) {
+  const service = createCompatibilityService(ctx, config, invalidate, deps);
   ctx.effect?.(() => () => service.dispose());
   // Gateway owns /api's singleton RPC interceptor. Exact Fetch routes coexist
   // with it, and are also forwarded by the Desktop carrier. Connection performs

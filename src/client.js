@@ -4,6 +4,9 @@ window.__ModuleLoader__.load({
     const React = require('react');
     const h = React.createElement;
     const { useState, useEffect, useRef } = React;
+    // The bundle cannot read package.json; test/client-activation.test.js asserts
+    // this literal matches it, so a stale client bundle names itself in reports.
+    const CLIENT_VERSION = '2.0.1';
     const dictionaries = {
       en: {
         title: 'Claude Code', plugins: 'Installed plugins', search: 'Discover', find: 'Search', markets: 'Marketplaces',
@@ -286,11 +289,22 @@ button into a full-width slab, which read as one giant control. */
       if (['inventory', 'trash'].includes(a[0])) return a[1] === b[1] && (a[2] === '*' || b[2] === '*');
       return ['marketplace', 'plugin'].includes(a[0]) && (a[1] === '*' || b[1] === '*');
     }
-    return {
+    // The plugin definition is built first and returned by the guarded wrapper
+    // below, so a failing apply() can be reported before the fiber is marked
+    // FAILED (issue #15: the DSH boot splash renders only the entry name).
+    const definition = {
       inject: ['slots', 'connection', 'locale'],
       apply(ctx) {
-        ctx.effect(() => ctx.locale.register('claudeCompat', dictionaries));
-        const t = ctx.locale.bind('claudeCompat');
+        // Translation is presentation only: a host whose locale service drifted
+        // should show dictionary keys, not lose the whole bridge. A throw here is
+        // exactly what issue #15 cost.
+        let t = (key) => key;
+        try {
+          ctx.effect(() => ctx.locale.register('claudeCompat', dictionaries));
+          t = ctx.locale.bind('claudeCompat');
+        } catch (error) {
+          console.error('dsh-claude-compat: locale service unavailable; panel labels fall back to keys', error);
+        }
         async function api(request, signal) {
           const result = await ctx.connection.rpc.call('/api', 'claude-compat', request, signal);
           if (!result.ok) throw new Error(result.error.message);
@@ -1494,32 +1508,104 @@ button into a full-width slab, which read as one giant control. */
           if (!props.session?.blank || !props.useChat || !props.useConversation) return null;
           return h(BlankCommandResults, { ...props, key: props.sessionId || props.session.sessionId });
         }
-        ctx.slots.inject('plugins.tab', () => ctx.slots.register({ name: 'plugins.tab', id: 'claude-compat', order: 20,
-          label: () => t('title'), locale: 'claudeCompat' }, wrapped(Manager)));
-        // Dedicated sidebar entry + central page (three-pane inventory). The
-        // sidebar row id and the main panel key share one id, so the host wires
-        // the row click to selectPanel — the same contract dshmarket uses.
-        // Plain register, NOT slots.inject: `main` is a shadows-shipped-ui
-        // slot and injecting into it throws at load, killing the whole package.
-        ctx.slots.register({ name: 'main', key: 'claude-compat', locale: 'claudeCompat' },
-          wrapped((props) => h(Inventory, { sessionId: props?.sessionId })));
-        ctx.slots.register({
-          name: 'sidebar.panellist', id: 'claude-compat', order: 20,
-          label: () => t('bridge'), locale: 'claudeCompat',
-        }, (owner = {}) => h('svg', { width: owner.size ?? 18, height: owner.size ?? 18, viewBox: '0 0 24 24',
-          fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' },
-          h('path', { d: 'M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7' })));
-        ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({ name: 'plugins.bundle.config', key: 'dsh-claude-compat',
-          locale: 'claudeCompat' }, wrapped(() => h(Manager, { initialMode: 'status' }))));
-        ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
-          name: 'conversation.input.dock', id: 'claude-compat-commands', order: 30, locale: 'claudeCompat',
-        }, wrapped(FirstCommandDock)));
-        for (const [key, mode] of Object.entries(commandModes)) {
-          ctx.slots.inject('conversation.chat.commandview', () => ctx.slots.register({
-            name: 'conversation.chat.commandview', key, locale: 'claudeCompat',
-          }, wrapped((props) => h(CommandView, { ...props, mode }))));
+        // One missing slot must cost that panel, not the whole package: injecting
+        // into a slot the host does not expose throws at load, which is how a
+        // release-candidate drift takes the entire bridge down (issue #15).
+        const slotInject = (name, register) => ctx.slots.inject(name, register);
+        const surfaces = [
+          ['plugins.tab', () => slotInject('plugins.tab', () => ctx.slots.register({ name: 'plugins.tab', id: 'claude-compat', order: 20,
+            label: () => t('title'), locale: 'claudeCompat' }, wrapped(Manager)))],
+          // Dedicated sidebar entry + central page (three-pane inventory). The
+          // sidebar row id and the main panel key share one id, so the host wires
+          // the row click to selectPanel — the same contract dshmarket uses.
+          // Plain register, NOT slots.inject: `main` is a shadows-shipped-ui
+          // slot and injecting into it throws at load.
+          ['main', () => ctx.slots.register({ name: 'main', key: 'claude-compat', locale: 'claudeCompat' },
+            wrapped((props) => h(Inventory, { sessionId: props?.sessionId })))],
+          // `sidebar.panellist` is declared by dsh-client-ui-sidebar from inside its
+          // own apply(), and this entry can activate first (it is prefetched
+          // immediately). A plain register then throws "slot ... is not declared (a
+          // parent entry's children table must declare it)" and the sidebar row —
+          // the only way into the inventory page — never appears. slotInject fires
+          // once the declaration exists (verified in a real browser on 0.2.2-rc.5).
+          ['sidebar.panellist', () => slotInject('sidebar.panellist', () => ctx.slots.register({
+            name: 'sidebar.panellist', id: 'claude-compat', order: 20,
+            label: () => t('bridge'), locale: 'claudeCompat',
+          }, (owner = {}) => h('svg', { width: owner.size ?? 18, height: owner.size ?? 18, viewBox: '0 0 24 24',
+            fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' },
+            h('path', { d: 'M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7' }))))],
+          ['plugins.bundle.config', () => slotInject('plugins.bundle.config', () => ctx.slots.register({ name: 'plugins.bundle.config', key: 'dsh-claude-compat',
+            locale: 'claudeCompat' }, wrapped(() => h(Manager, { initialMode: 'status' }))))],
+          ['conversation.input.dock', () => slotInject('conversation.input.dock', () => ctx.slots.register({
+            name: 'conversation.input.dock', id: 'claude-compat-commands', order: 30, locale: 'claudeCompat',
+          }, wrapped(FirstCommandDock)))],
+          ...Object.entries(commandModes).map(([key, mode]) => [`conversation.chat.commandview:${key}`,
+            () => slotInject('conversation.chat.commandview', () => ctx.slots.register({
+              name: 'conversation.chat.commandview', key, locale: 'claudeCompat',
+            }, wrapped((props) => h(CommandView, { ...props, mode }))))]),
+        ];
+        const unavailable = [];
+        for (const [slot, register] of surfaces) {
+          try { register(); }
+          catch (error) {
+            unavailable.push(slot);
+            console.error(`dsh-claude-compat: slot "${slot}" is unavailable on this DSH release`, error);
+          }
+        }
+        // Nothing rendered at all: the slot service itself is incompatible, so
+        // fail loudly (the guard below turns this into a visible banner) instead
+        // of leaving an "enabled" plugin with no UI.
+        if (unavailable.length === surfaces.length) {
+          throw new Error(`no UI surface could register (${unavailable.join(', ')}): the host slot service is incompatible`);
         }
       },
     };
+
+    // Issue #15: when a browser entry fails, the DSH boot splash renders only the
+    // entry NAME ("dsh-claude-compat: failed") and the boot audit's reason string
+    // never reaches the user, so an activation bug is unreportable. Report from
+    // here, then rethrow: the fiber must still be FAILED, because a half-working
+    // plugin that looks healthy is worse than a visibly broken one.
+    const activate = definition.apply;
+    return {
+      inject: definition.inject,
+      apply(ctx) {
+        try { return activate.call(definition, ctx); }
+        catch (error) { reportActivationFailure(error); throw error; }
+      },
+    };
+
+    /**
+     * Zero-dependency activation reporter. It must not touch ctx.slots, ctx.locale
+     * or ctx.connection: any of those may be exactly what failed, and a reporter
+     * that reads them would fail too. Plain DOM plus console only.
+     * @param {unknown} error what apply() threw
+     */
+    function reportActivationFailure(error) {
+      const detail = {
+        plugin: 'dsh-claude-compat',
+        // Kept in step with package.json by test/client-activation.test.js.
+        version: CLIENT_VERSION,
+        message: String(error?.message ?? error),
+        stack: String(error?.stack ?? ''),
+      };
+      try { console.error('[dsh-claude-compat] client activation failed', detail); } catch { /* no console */ }
+      try { globalThis.__DSH_CLAUDE_COMPAT_BOOT_ERROR__ = detail; } catch { /* frozen global */ }
+      try {
+        const doc = globalThis.document;
+        if (doc === undefined) return;
+        const box = doc.createElement('div');
+        box.setAttribute('data-dsh-claude-compat-boot-error', '');
+        box.style.cssText = 'position:fixed;z-index:2147483647;left:12px;right:12px;bottom:12px;'
+          + 'max-height:45vh;overflow:auto;background:#3a1214;color:#ffd7d7;'
+          + 'font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:12px 14px;'
+          + 'border:1px solid #f87171;border-radius:8px;white-space:pre-wrap;';
+        box.textContent = `dsh-claude-compat ${CLIENT_VERSION} failed to activate in the browser\n`
+          + `${detail.message}\n\n${detail.stack}\n\n`
+          + 'Copy this text into the issue. To unblock DSH now: Settings → Plugins → '
+          + 'disable the dsh-claude-compat bundle (takes effect on the next page load).';
+        (doc.body ?? doc.documentElement)?.append(box);
+      } catch { /* the banner is a courtesy, never a new failure */ }
+    }
   },
 });

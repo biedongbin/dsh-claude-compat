@@ -67,7 +67,9 @@ function loadClient(view = {}) {
     connection: { rpc: { call: async () => ({ ok: true, value: { ok: true, items: [] } }) } },
     slots: {
       register: (options, render) => { registrations.push({ options, render }); return () => {}; },
-      inject: () => () => {},
+      // The host declares a slot first and inject() fires once it exists; a stub
+      // that never calls back would hide every injected surface.
+      inject: (_name, register) => { register(); return () => {}; },
     },
     get: () => undefined,
   };

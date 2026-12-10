@@ -43,7 +43,7 @@ Open **Plugins → Add plugin**, enter `dsh-claude-compat`, then click **Install
 
 **Install from the command line**
 
-Requires **DSH 0.2.1-rc.2 or 0.2.2-rc.1**, with `pnpm` on `PATH`. **Node.js 24** is recommended.
+Requires **DSH `>=0.2.2-rc.5 <0.3.0-0`** — `0.2.2-rc.5` is the release under support today; older `0.2.x` builds are out of scope — with `pnpm` on `PATH`. **Node.js 24** is recommended. `npm run check:runtimes` probes that release for every API this plugin calls.
 
 ```bash
 dsh plugin --profile web add dsh-claude-compat@latest
@@ -60,6 +60,20 @@ Restart DSH if it is already running. Your existing project and user-level `.cla
 | `/cc-export` | Export DSH skills to Claude Code |
 
 [More installation options](docs/readme/en/installation.md) · [All command options](docs/readme/en/commands.md)
+
+### The entry does not activate
+
+DSH reports an inactive optional entry as one line — `web boot: N entries did not activate` — and never shows the reason. Run the doctor before anything else:
+
+```bash
+npx dsh-claude-compat-doctor
+```
+
+It resolves every peer from the plugin's tree and from DSH's own, so a profile migrated with `autoInstallPeers: false` is named immediately. When the failing entry is the browser half, the reason stays on the page:
+
+```js
+copy(document.body.innerText)   // DevTools console on the failing page
+```
 
 ## Documentation
 

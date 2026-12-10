@@ -1,8 +1,8 @@
 // dsh-claude-compat: helpers shared by the hook bridges (src/hook-bridge-*.js).
 
-import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { CLAUDE_COMPAT_SOURCE_KIND } from './lib.js';
 import { safeServiceOf } from './compat.js';
+import { userMessage } from './llm-module.js';
 
 // The agent type that DSH subagents report. DSH does not name a type for a run.
 export const SUBAGENT_TYPE = 'general-purpose';
@@ -123,7 +123,7 @@ export function createSupport(ctx) {
     },
 
     contextMessage(text) {
-      return createUserMessage({
+      return userMessage({
         content: [{ type: 'text', text }],
         source: { kind: CLAUDE_COMPAT_SOURCE_KIND, form: 'hook-context' },
       });

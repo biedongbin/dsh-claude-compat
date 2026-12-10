@@ -5,6 +5,7 @@
 - DSH 及其 profile（如 `web`）
 - 使用 Claude Code 约定的项目：`.claude/skills/`、`.claude/commands/`、`.claude/rules/`、`.claude/agents/`、`.claude/settings.json` 与项目根 `.mcp.json`（均可选；`~/.claude/` 对应目录同样生效）
 - `PATH` 上有 `pnpm` —— `dsh plugin` 是 pnpm 的薄转发层
+- 可选 peer：本插件用到的每个 `@deepseek-ai/*` 包都按需惰性加载并声明为可选，因此从没装过它们的 profile 仍能激活，只是缺哪个包就关掉哪项功能。`npx dsh-claude-compat-doctor` 会列出缺什么
 
 ## 安装 / 更新
 
