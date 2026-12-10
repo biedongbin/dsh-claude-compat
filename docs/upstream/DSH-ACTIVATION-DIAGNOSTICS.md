@@ -109,9 +109,12 @@ Every third-party bundle with a browser half hits these paths. A plugin can now 
 draws its own banner and publishes `window.__DSH_CLAUDE_COMPAT_BOOT_ERROR__`), but that is a workaround
 for a gap DSH owns: the host already computes the reason, and already knows where to write it.
 
-## Patch
+## Delivered
 
-`fix/startup-warning-log` (branch in `biedongbin/deepseek-harness`, commit `9c508219`) implements only
+- **Discussion:** <https://github.com/deepseek-ai/deepseek-harness/discussions/15284> (General) — posted
+  because `CONTRIBUTING.md` states that external pull requests cannot be accepted and the repository has
+  Issues disabled.
+- **Patch:** `fix/startup-warning-log` (branch in `biedongbin/deepseek-harness`, commit `9c508219`) implements only
 item 3:
 
 - `packages/boot/app-boot/src/index.ts`: `writeStartupWarningLog` writes the audit's warning text to
