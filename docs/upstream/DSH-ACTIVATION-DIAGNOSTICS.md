@@ -1,9 +1,18 @@
 # Upstream asks: activation failures are invisible in DSH
 
-Drafted from the work on [issue #15](../ANALYSIS-issue15-activation.md). These three items live in DSH,
-not in this plugin, and each is small. The evidence below was read from
-`@deepseek-ai/dsh@0.2.2-rc.5` (`dsh-app-boot`, `dsh-web-frontend`) at the time of writing — line numbers
-are minified in the frontend bundle, so search for the quoted strings instead.
+> **Status after reading the real source (2026-12-10).** The three drafts below were written from the
+> published `0.2.2-rc.5` bundles. Reading `deepseek-ai/deepseek-harness` at `da0d9842` corrected two of
+> them, and only the third survives as a defect:
+>
+> - **#1 — partly wrong.** A *required* entry's failure already renders the audit text
+>   (`BootPage.fail`), and `.failedItem` uses `white-space: pre-wrap`, so nothing is truncated. The real
+>   gap is narrower: an *optional* entry's failure never reaches the page at all (`onEntryState` skips
+>   `failed`, and the page is disposed once the app mounts), so it exists only in the console.
+> - **#2 — wrong.** `Fiber.await()` rethrows whenever `_error` is set, and a fiber is `failed` only when
+>   `_error` is set, so the `return 'failed'` branch in `activationFailure` is unreachable. No fix needed.
+> - **#3 — confirmed and fixed.** See the patch section at the end.
+>
+> Everything below is kept as the original draft, with the corrections marked inline.
 
 ## Context
 
@@ -18,7 +27,7 @@ dsh-claude-compat: failed
 
 The actual reason took a real browser plus CDP to recover. Each of the three items below lost it once.
 
-## 1. The boot splash discards the reason it already computed
+## 1. ~~The boot splash discards the reason it already computed~~ (corrected: only optional entries)
 
 **Symptom.** The splash lists entry names only; the cause never reaches the screen, even though the
 audit produced a sentence for it.
@@ -50,7 +59,7 @@ the entire app with no explanation, so the user cannot tell a third-party plugin
 **Smallest fix.** Render `reason` next to the name (screenshot-friendly), or carry it in `title` /
 `aria-description` and let the user copy it. Either way the audit string needs to survive to the DOM.
 
-## 2. `fiber.await()` resolving loses the recorded error
+## 2. ~~`fiber.await()` resolving loses the recorded error~~ (corrected: unreachable)
 
 **Symptom.** The rendered reason is the bare word `failed`, with no message, even though the fiber has
 an error.
@@ -99,3 +108,19 @@ failures are promoted to required and fail loudly. Today they are neither.
 Every third-party bundle with a browser half hits these paths. A plugin can now self-report (this one
 draws its own banner and publishes `window.__DSH_CLAUDE_COMPAT_BOOT_ERROR__`), but that is a workaround
 for a gap DSH owns: the host already computes the reason, and already knows where to write it.
+
+## Patch
+
+`fix/startup-warning-log` (branch in `biedongbin/deepseek-harness`, commit `9c508219`) implements only
+item 3:
+
+- `packages/boot/app-boot/src/index.ts`: `writeStartupWarningLog` writes the audit's warning text to
+  `$DSH_HOME/logs/startup-<iso>-<uuid>.log` (0600 file, 0700 directory, `wx`), with the same sharing
+  caveat as a `StartupError` report; `boot` gains `BootOptions.warningLogHome` and announces the path.
+- `apps/cli/src/profile-boot.ts`: passes `resolveDshHome()`, because the CLI owns `$DSH_HOME`.
+- `packages/boot/app-boot/tests/startup-warning-log.spec.ts`: 4 cases — report content and owner-only
+  mode, one file per report, an unwritable home reported instead of thrown, and `boot` writing nothing
+  without the option while writing exactly one file with it.
+
+Verified on `da0d9842` with `pnpm install` (9m24s) on Node 26.13.0: app-boot suite 5799 passed /
+1 skipped, CLI profile specs 33 passed, `tsc -b` clean, and no test writes under the real home.
