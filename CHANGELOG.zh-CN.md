@@ -4,6 +4,17 @@
 
 本项目所有重要变更记录于此。版本遵循 [SemVer](https://semver.org/)。
 
+## [2.0.2] — 2026-12-13
+
+### 修复
+- **Windows 上的 hook 不再闪出终端窗口，超时的 hook 现在会连同子进程一起结束（[#17](https://github.com/biedongbin/dsh-claude-compat/pull/17)，感谢 @YuMo-233）。** `src/hook-handlers.js` 原先用 `detached: true` 启动每个命令 hook；在 Windows 上这对应 `DETACHED_PROCESS`，子进程会获得自己的控制台窗口，而 `windowsHide` 压不住它——`CREATE_NO_WINDOW` 与 `DETACHED_PROCESS` 同时使用时会被忽略。现在 hook 以 `detached: process.platform !== 'win32'` 加 `windowsHide: true` 启动，控制台子系统的 hook 不再创建窗口。POSIX 路径——新进程组、超时按组终止——保持不变。
+- **超时的 Windows hook 不再留下后代进程。** 原先超时路径发送 `process.kill(-pid, 'SIGKILL')`，这是 POSIX 专有语义：Windows 上会抛错，兜底只杀直接子进程，包装脚本或 agent 二进制会带着分到的控制台活下来。Windows 现在改用 `taskkill /pid <pid> /T /F`，与 `src/plugin-manager.js` 已有的进程树终止方式一致。
+- **超时回归测试现在能在 Windows 上运行。** `test/hook-handlers.test.js` 原先用 `sleep 30 &`，Windows 根本跑不了，所以这个平台缺口一直没暴露。测试保留 POSIX 的 shell 形态，在 Windows 上用 Node 搭出同样的父子进程树。
+
+### 验证
+- `npm run check` 在 Node 22.22.1 / DSH 0.2.2-rc.5 上通过：**871 个测试，869 通过，0 失败，2 跳过**。
+- Windows（Node 24.21.0）：超时用例通过；其余 7 个失败是既有的、依赖 POSIX 工具的用例，shell form 的 hook 仍需要 `/bin/sh`。本仓库没有 Windows CI，该路径仍为手工验证。
+
 ## [2.0.1] — 2026-12-10
 
 ### 修复

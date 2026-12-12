@@ -4,6 +4,17 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/).
 
+## [2.0.2] — 2026-12-13
+
+### Fixed
+- **Windows hooks no longer flash a terminal window, and a timed-out hook now dies with its children ([#17](https://github.com/biedongbin/dsh-claude-compat/pull/17), thanks @YuMo-233).** `src/hook-handlers.js` spawned every command hook with `detached: true`; on Windows that is `DETACHED_PROCESS`, which gives the child its own console window, and `windowsHide` cannot suppress it because `CREATE_NO_WINDOW` is ignored when combined with `DETACHED_PROCESS`. Hooks now spawn with `detached: process.platform !== 'win32'` and `windowsHide: true`, so a console-subsystem hook runs without a console window. The POSIX path — a new process group, killed as a group on timeout — is unchanged.
+- **A timed-out Windows hook no longer leaves descendants behind.** The timeout path signalled `process.kill(-pid, 'SIGKILL')`, which is POSIX-only: on Windows it throws, the fallback stopped at the direct child, and a wrapper script or agent binary survived the timeout holding the console it was given. Windows now uses `taskkill /pid <pid> /T /F`, the same process-tree termination `src/plugin-manager.js` already uses.
+- **The timeout regression test runs on Windows.** `test/hook-handlers.test.js` used `sleep 30 &`, which cannot run there, so the platform gap never showed up. The test keeps the POSIX shell shape and builds the same parent/child tree with Node on Windows.
+
+### Verification
+- `npm run check` passes on Node 22.22.1 against DSH 0.2.2-rc.5: **871 tests, 869 passed, 0 failed, 2 skipped**.
+- Windows (Node 24.21.0): the timeout case passes; the seven remaining failures are the pre-existing tests that need POSIX tools, and shell-form hooks still require `/bin/sh`. The repository has no Windows CI, so this path stays manually verified.
+
 ## [2.0.1] — 2026-12-10
 
 ### Fixed

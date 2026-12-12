@@ -1,6 +1,6 @@
 {
   "name": "dsh-claude-compat",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "DeepSeek Harness plugin: reuse Claude Code configuration, manage plugins and marketplaces, and continue Claude sessions through native DSH controls.",
   "type": "module",
   "main": "src/index.js",
