@@ -2,7 +2,7 @@
 // resolves with { exitCode, stdout, failed, reason } and never rejects, so a
 // broken hook is a failed run and never an error inside a DSH listener.
 
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 
 // A hook's output goes back to the model, so each stream keeps at most this many characters.
 const OUTPUT_LIMIT = 1_048_576;
@@ -31,7 +31,19 @@ function hookEnv(hook) {
 // Stop the hook and whatever it started. Shell form runs a child of /bin/sh,
 // so the whole process group is signalled. If the group is already gone, only
 // the direct child can be killed.
+// Windows has no process groups, so `process.kill(-pid)` throws there and the
+// fallback would stop at the direct child. A hook that started its own child — a
+// wrapper script, an agent binary — would then survive the timeout holding the
+// console it was given. `taskkill /T` is the platform's own way to kill a tree.
 function killHook(child) {
+  if (process.platform === 'win32') {
+    if (!child.pid) {
+      child.kill('SIGKILL');
+      return;
+    }
+    execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { timeout: 10000 }, () => {});
+    return;
+  }
   try {
     process.kill(-child.pid, 'SIGKILL');
   } catch {
@@ -74,7 +86,16 @@ export function runHookCommand(hook, stdin, { timeoutMs = 60_000 } = {}) {
       : [hook.command, hook.args];
     let child;
     try {
-      child = spawn(file, argv, { detached: true, env: hookEnv(hook) });
+      // POSIX needs the new process group for killHook above. On Windows `detached: true`
+      // means DETACHED_PROCESS, which leaves the child with no console: a console-subsystem
+      // hook then allocates one of its own, and Windows shows it — a terminal window flashes
+      // open for every hook. Adding `windowsHide` alone does not help, because DETACHED_PROCESS
+      // wins over CREATE_NO_WINDOW, so the flag has to go on Windows.
+      child = spawn(file, argv, {
+        detached: process.platform !== 'win32',
+        windowsHide: true,
+        env: hookEnv(hook),
+      });
     } catch (error) {
       // Thrown, not emitted, for an argument Node refuses (for example a NUL byte).
       finish(1, true, `cannot start: ${error.message}`);

@@ -84,12 +84,24 @@ test('an argument Node refuses (a NUL byte) is a failed run, not an exception', 
 
 test('a hook past its timeout is killed with its children, and counts as a failure', async () => {
   const pidFile = join(mkdtempSync(join(tmpdir(), 'dcc-pid-')), 'child.pid');
-  const run = await runHookCommand(plain(`sleep 30 & echo $! > "${pidFile}"; wait`), '', { timeoutMs: 500 });
+  // Windows has no /bin/sh, so the same shape is built with Node: the hook starts a child,
+  // writes its pid down, then waits. The child is the one that has to die with the hook.
+  const hook = process.platform === 'win32'
+    ? plain(process.execPath, {
+      args: ['-e', [
+        'const { spawn } = require("node:child_process");',
+        'const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });',
+        `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));`,
+        'setTimeout(() => {}, 30000);',
+      ].join('\n')],
+    })
+    : plain(`sleep 30 & echo $! > "${pidFile}"; wait`);
+  const run = await runHookCommand(hook, '', { timeoutMs: 500 });
   assert.equal(run.failed, true);
   assert.match(run.reason, /timed out after 500ms/);
   const childPid = Number(readFileSync(pidFile, 'utf8'));
   await waitFor(() => !isAlive(childPid), 2000);
-  assert.equal(isAlive(childPid), false, 'the sleep child is gone, not only the shell');
+  assert.equal(isAlive(childPid), false, 'the child is gone, not only the hook itself');
 });
 
 test('a hook killed by a signal reports the signal', async () => {
