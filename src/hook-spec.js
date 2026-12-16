@@ -23,7 +23,7 @@ const RULE_FIELD = new Map([
 
 // DSH names its built-in tools in lower case. Claude Code rules use the Claude
 // names, and the argument fields (`command`, `file_path`) are the same in both.
-// Built-in names from DSH tool-bash and tool-fs; checked against dsh-v0.2.2-alpha.2.
+// Built-in names from DSH tool-bash and tool-fs; checked against DSH 0.3.0-rc.2.
 const NATIVE_TOOL_NAMES = new Map([
   ['bash', 'Bash'],
   ['read', 'Read'],

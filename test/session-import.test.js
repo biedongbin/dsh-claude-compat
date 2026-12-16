@@ -198,8 +198,11 @@ test('current-schema import has correct sources, surface markers and tool-call/r
   assert.equal(saved.header.cwd, cwd);
   assert.equal(saved.closed, true);
   assert.equal(result.imported, true);
-  const derived = native.Session.fromRestore(result.sessionId, saved.events, saved.header, 0, 'detached').deriveMessages();
-  assert.deepEqual(derived.filter((message) => !message.id.endsWith('-import-manifest')).map((message) => message.role), ['user', 'assistant', 'tool', 'assistant']);
+  const admitted = native.checkSessionLog(result.sessionId, saved.header, saved.events, 0, 'detached');
+  assert.equal(admitted.events.length, saved.events.length);
+  const derived = admitted.events.filter((event) => native.isSurfaceEvent(event)).map((event) => native.deriveEventMessage(event))
+    .filter((message) => message != null && !(typeof message.id === 'string' && message.id.endsWith('-import-manifest')));
+  assert.deepEqual(derived.map((message) => message.role), ['user', 'assistant', 'tool', 'assistant']);
   const call = saved.events.find((event) => event.type === 'tool/call');
   const tool = saved.events.find((event) => event.type === 'tool/result');
   assert.equal(tool.data.message.toolCallId, call.data.callId);
@@ -255,7 +258,7 @@ test('import reports malformed lines, omitted reasoning/attachments and absent t
   assert.match(serialized, /reasoning is not replayed|not restored/);
   assert.match(serialized, /Verify external state/);
   assert.equal(saved.events.find((event) => event.type === 'tool/result').data.message.isError, true);
-  native.Session.fromRestore(result.sessionId, saved.events, saved.header, 0, 'detached').deriveMessages();
+  native.checkSessionLog(result.sessionId, saved.header, saved.events, 0, 'detached');
 });
 
 test('split assistant records keep parallel tool calls paired with their actual results', nativeOnly, async (t) => {

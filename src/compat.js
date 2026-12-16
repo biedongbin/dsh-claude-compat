@@ -1,8 +1,8 @@
 // dsh-claude-compat: helpers for the DSH runtime this plugin loads into.
 //
-// Supported window: DSH >= 0.2.2-rc.5 < 0.3.0-0 (see `engines.dsh`). Only the
-// current published release is supported — `0.2.2-rc.5` at this release — so no
-// branch here reaches back past the 0.2.2 line's batch contracts.
+// Supported window: DSH >= 0.3.0-rc.2 < 0.4.0-0 (see `engines.dsh`). Only the
+// current published release is supported — `0.3.0-rc.2` at this release — so no
+// branch here reaches back past the 0.3.0 line's batch contracts.
 //
 // Cordis 4 resolves `ctx.<service>` only for a service the plugin declared in
 // its `inject` list. Reading any other service as a property throws `cannot get
@@ -39,10 +39,10 @@ export const safeServiceOf = serviceOf;
 /**
  * Execute one tool call through the DSH tool executor.
  *
- * The whole 0.2.2 line takes a batch (`{ calls, signal, agent }`) and pairs each
- * settlement by callId. The pre-0.2.2 single-call contract is gone: the supported
- * window starts at 0.2.2-rc.4, so a host that lacks the batch contract is
- * reported instead of being guessed around.
+ * 0.3.0 keeps the batch input (`{ calls, signal, agent }`) and pairs each
+ * settlement by callId, but drops `setExecutor`: the caller names no executor
+ * and the tool service resolves a root registry installed with `setRoot`. A
+ * host without that contract is reported instead of being guessed around.
  * @param {object} tools the ctx tool service
  * @param {{type: string, id: string, name: string, arguments: string}} call wire-format call
  * @param {{signal?: AbortSignal, agent?: object}} options runner options
@@ -54,8 +54,11 @@ export async function executeToolCall(tools, call, options = {}) {
   }
   // Probe the capability rather than the version: neither a thrown error nor an
   // isError result is permission to execute the same call again.
-  if (typeof tools.setExecutor !== 'function') {
-    throw new Error('unsupported DSH tool executor; this plugin supports DSH 0.2.2-rc.5 and later');
+  // setRoot is only the capability marker for the 0.3.0 root-registry contract;
+  // the plugin never selects a root itself, and a host without a mounted root
+  // still reports ToolRegistryUnavailableError from execute.
+  if (typeof tools.setRoot !== 'function') {
+    throw new Error('unsupported DSH tool executor; this plugin supports DSH >=0.3.0-rc.2 <0.4.0-0');
   }
   const outcome = await tools.execute({ calls: [call], ...options });
   return outcome?.results?.find((entry) => entry.callId === call.id)?.result;

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Verify the two supported DSH releases still expose the APIs this plugin calls.
+// Verify the supported DSH release still exposes the APIs this plugin calls.
 //
 // Policy: only the current published release is supported (`engines.dsh` starts
-// at 0.2.2-rc.5). The historical failures in this repository were exactly "a
+// at 0.3.0-rc.2). The historical failures in this repository were exactly "a
 // release stopped exporting something we call" —
 // `BlockAssembler` missing, `clientRequestSchema` missing, the tool executor
 // losing `setExecutor` — so the cheapest honest check is to fetch those
@@ -10,7 +10,7 @@
 // into this repository.
 //
 //   npm run check:runtimes                 # the current published release
-//   npm run check:runtimes -- 0.2.2-rc.5 0.2.2-rc.4   # or name releases explicitly
+//   npm run check:runtimes -- 0.3.0-rc.2   # or name releases explicitly
 //
 // Exit code 0 when every symbol exists in every requested release.
 
@@ -25,13 +25,14 @@ const CACHE = process.env.npm_config_cache ?? join(tmpdir(), 'dsh-npm-cache');
 
 /** One package capability this plugin depends on, and where to find it. */
 const CONTRACTS = [
-  { package: '@deepseek-ai/dsh-tools', symbol: 'setExecutor', why: 'tool executor batch contract' },
+  { package: '@deepseek-ai/dsh-tools', symbol: 'setRoot', why: 'native tool root contract' },
+  { package: '@deepseek-ai/dsh-session', symbol: 'checkSessionLog', why: 'session admission check on import' },
   { package: '@deepseek-ai/dsh-skill', symbol: 'registerProvider', why: 'skill provider registration' },
   { package: '@deepseek-ai/dsh-llm', symbol: 'createUserMessage', why: 'rules and hook context messages' },
   { package: '@deepseek-ai/dsh-llm', symbol: 'BlockAssembler', why: 'prompt hook payloads' },
   { package: '@deepseek-ai/dsh-sandbox', symbol: 'approveEscalation', why: 'tool escalation approval' },
   { package: '@deepseek-ai/dsh-client-connection', symbol: 'clientRequestSchema', why: 'RPC envelope validation' },
-  { package: '@deepseek-ai/dsh-mcp-client', symbol: 'default', why: 'MCP server mounting' },
+  { package: '@deepseek-ai/dsh-mcp-client', symbol: 'apply', why: 'MCP server mounting' },
 ];
 
 async function npm(args) {
@@ -40,13 +41,13 @@ async function npm(args) {
 }
 
 /**
- * The current published release of the 0.2 line. Alphas of the next line
- * (`0.2.3-alpha.N`) are excluded: they sort above `0.2.2-rc.5` but are not what
- * `engines.dsh` promises, so probing them would test the wrong thing.
+ * The current published release of the 0.3 line. Alphas of the next line
+ * (`0.4.0-alpha.N`) are excluded: they are outside the `engines.dsh` window,
+ * so probing them would test the wrong thing.
  */
 async function currentReleases() {
   const versions = JSON.parse(await npm(['view', '@deepseek-ai/dsh', 'versions', '--json', '--cache', CACHE]));
-  const line = versions.filter((version) => version.startsWith('0.2.') && !version.includes('-alpha'));
+  const line = versions.filter((version) => version.startsWith('0.3.') && !version.includes('-alpha'));
   return line.slice(-1);
 }
 

@@ -6,7 +6,7 @@ window.__ModuleLoader__.load({
     const { useState, useEffect, useRef } = React;
     // The bundle cannot read package.json; test/client-activation.test.js asserts
     // this literal matches it, so a stale client bundle names itself in reports.
-    const CLIENT_VERSION = '2.0.2';
+    const CLIENT_VERSION = '2.1.0';
     const dictionaries = {
       en: {
         title: 'Claude Code', plugins: 'Installed plugins', search: 'Discover', find: 'Search', markets: 'Marketplaces',
@@ -1527,7 +1527,7 @@ button into a full-width slab, which read as one giant control. */
           // immediately). A plain register then throws "slot ... is not declared (a
           // parent entry's children table must declare it)" and the sidebar row —
           // the only way into the inventory page — never appears. slotInject fires
-          // once the declaration exists (verified in a real browser on 0.2.2-rc.5).
+          // once the declaration exists (verified in a real browser).
           ['sidebar.panellist', () => slotInject('sidebar.panellist', () => ctx.slots.register({
             name: 'sidebar.panellist', id: 'claude-compat', order: 20,
             label: () => t('bridge'), locale: 'claudeCompat',

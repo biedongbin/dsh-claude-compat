@@ -29,11 +29,16 @@ async function fixture(t, services = {}) {
     host: '127.0.0.1', protocol: 'http:',
     register(route) { routes.set(route.path, route); return () => routes.delete(route.path); },
   });
-  new HostConnectionService(ctx, [], {
-    isAuthenticated: (request) => request.headers.cookie === 'dcc-fixture=allowed',
-    authenticateApi: () => undefined,
+  // 0.3.0 resolves credentials through the connection.authentication registry
+  // instead of constructor callbacks; admit() hands back the admitted Peer.
+  let ownerPeer;
+  ctx.provide('connection.authentication', {
+    authenticate: (request) => (request.headers.cookie === 'dcc-fixture=allowed' && ownerPeer !== undefined
+      ? { peer: ownerPeer } : { rejection: 401 }),
   });
+  new HostConnectionService(ctx, []);
   const host = ctx.get('connection');
+  ownerPeer = host.createPeer({ principal: { kind: 'owner' } });
   // Reserve the same singleton interceptor that DSH Gateway installs in production.
   host.rpc.intercept('/api', (endpoint) => endpoint === 'probe', async () => ({ ok: true, value: 'original-gateway' }));
   const gateway = host.createSharedFetchHandler('/api');

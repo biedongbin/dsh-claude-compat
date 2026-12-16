@@ -43,7 +43,7 @@
 
 **命令行安装**
 
-需要 **DSH `>=0.2.2-rc.5 <0.3.0-0`**——现阶段只保证 `0.2.2-rc.5`，更早的 `0.2.x` 不再考虑——且 `PATH` 中可用 `pnpm`；推荐 **Node.js 24**。`npm run check:runtimes` 会逐项探测该版本是否仍提供本插件调用的 API。
+需要 **DSH `>=0.3.0-rc.2 <0.4.0-0`**——现阶段只保证 `0.3.0-rc.2`，更早的版本不再考虑——且 `PATH` 中可用 `pnpm`；推荐 **Node.js 24**。`npm run check:runtimes` 会逐项探测该版本是否仍提供本插件调用的 API。
 
 ```bash
 dsh plugin --profile web add dsh-claude-compat@latest

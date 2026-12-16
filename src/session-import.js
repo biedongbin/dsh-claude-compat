@@ -399,7 +399,8 @@ export function createSessionImportService(ctx, config = {}) {
       events[i] = module.adoptSessionEvent(events[i]);
       if (i % 128 === 0) { check(signal); await yieldToHost(); }
     }
-    if (typeof module.Session?.fromRestore === 'function') module.Session.fromRestore(targetId, events, header, 0, 'detached');
+    if (typeof module.checkSessionLog !== 'function') throw new Error('DSH session package does not export the current admission contract');
+    module.checkSessionLog(targetId, header, events, 0, 'detached');
     check(signal);
     let handle;
     try { handle = await persistence().create(header, { signal }); }

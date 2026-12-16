@@ -43,7 +43,7 @@ Open **Plugins → Add plugin**, enter `dsh-claude-compat`, then click **Install
 
 **Install from the command line**
 
-Requires **DSH `>=0.2.2-rc.5 <0.3.0-0`** — `0.2.2-rc.5` is the release under support today; older `0.2.x` builds are out of scope — with `pnpm` on `PATH`. **Node.js 24** is recommended. `npm run check:runtimes` probes that release for every API this plugin calls.
+Requires **DSH `>=0.3.0-rc.2 <0.4.0-0`** — `0.3.0-rc.2` is the release under support today; anything older than that is out of scope — with `pnpm` on `PATH`. **Node.js 24** is recommended. `npm run check:runtimes` probes that release for every API this plugin calls.
 
 ```bash
 dsh plugin --profile web add dsh-claude-compat@latest
