@@ -1518,10 +1518,16 @@ button into a full-width slab, which read as one giant control. */
           // Dedicated sidebar entry + central page (three-pane inventory). The
           // sidebar row id and the main panel key share one id, so the host wires
           // the row click to selectPanel — the same contract dshmarket uses.
-          // Plain register, NOT slots.inject: `main` is a shadows-shipped-ui
-          // slot and injecting into it throws at load.
-          ['main', () => ctx.slots.register({ name: 'main', key: 'claude-compat', locale: 'claudeCompat' },
-            wrapped((props) => h(Inventory, { sessionId: props?.sessionId })))],
+          // `main` is declared by ui-layout as a child of its `root` registration,
+          // which can land after this entry activates. Wait for that declaration
+          // through slots.inject like every shipped main panel does; fall back to a
+          // plain register only on hosts whose inject cannot be used for `main`.
+          ['main', () => {
+            const register = () => ctx.slots.register({ name: 'main', key: 'claude-compat', locale: 'claudeCompat' },
+              wrapped((props) => h(Inventory, { sessionId: props?.sessionId })));
+            try { return slotInject('main', register); }
+            catch { return register(); }
+          }],
           // `sidebar.panellist` is declared by dsh-client-ui-sidebar from inside its
           // own apply(), and this entry can activate first (it is prefetched
           // immediately). A plain register then throws "slot ... is not declared (a
