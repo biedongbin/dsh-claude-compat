@@ -159,9 +159,17 @@ test('native tool registration and full-access execution use the actual DSH regi
   const { Context } = await import('@deepseek-ai/cordis');
   const tools = await import('@deepseek-ai/dsh-tools');
   const prompt = await import('@deepseek-ai/dsh-system-prompt');
+  const registry = await import('@deepseek-ai/dsh-tool-registry-native');
   const ctx = new Context();
+  // 0.3.0: SystemPrompt waits for a session-projection registry, and ToolsService
+  // waits for SystemPrompt before it provides ctx.tools. The stub returns the
+  // real SectionAdmissions shape so a prompt assembly would not throw either.
+  ctx.provide('sessionProjections', {
+    register: async () => ({ stateOf: () => ({ sections: [], complete: false, needsRebuild: false }), dispose() {} }),
+  });
   await ctx.plugin(prompt.default, {});
   await ctx.plugin(tools.default);
+  await ctx.plugin(registry.default ?? registry);
   ctx.provide('sandboxPolicy', { resolve: () => ({ mode: 'danger-full-access' }) });
   await ctx.plugin((scope) => { registerCompatibilityService(scope, {}, () => {}); });
   const definition = ctx.tools.get('claude_compat');

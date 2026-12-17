@@ -4,6 +4,14 @@
 
 本项目所有重要变更记录于此。版本遵循 [SemVer](https://semver.org/)。
 
+## [2.1.0] — 2026-12-16
+
+### 变更
+- **受支持版本改为 DSH 0.3.0-rc.2。** `engines.dsh` 与三个带范围的 peer 改为 `>=0.3.0-rc.2 <0.4.0-0`，`devDependencies` 同步到该版本。
+- **工具执行器探测跟随 0.3.0 的契约。** 0.3.0 从 `dsh-tools` 删除了 `setExecutor`，改用 `setRoot` 安装的根注册表；插件现在要求该契约，仍通过 `execute({ calls, signal, agent })` 发送单次批量调用。
+- **会话导入在 0.3.0 上保留准入校验。** `dsh-session` 移除了 `Session.fromRestore`；导入路径现在直接用 `checkSessionLog` 校验。
+- **测试与运行时检查跟随新契约。** hook-runtime 夹具改为挂载 `@deepseek-ai/dsh-tool-registry-native` 取代已移除的 `dsh-tool-executor-native`，使真实注册表的工具测试在 0.3.0 上恢复运行；SystemPrompt 夹具提供 session-projection 注册表，HTTP 传输夹具改为注册 `connection.authentication` 提供者而非已删除的构造函数回调，`check:runtimes` 改探测 `setRoot` 与 MCP 客户端的 `apply` 导出。
+
 ## [2.0.2] — 2026-12-13
 
 ### 修复

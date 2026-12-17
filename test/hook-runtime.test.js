@@ -1,7 +1,7 @@
 // Contract tests against the shipped DSH services. The hook bridges run on a real tool registry,
 // a real agent loop, and the real working-directory service, so a listener that expects a
 // payload field the runtime never sends fails here, not only in a deployment. The suite skips
-// itself when the DSH peer packages (dsh-agent-loop-testkit 0.2.1-rc.5 or newer) are not installed.
+// itself when the DSH peer packages (dsh-agent-loop-testkit for DSH 0.3.0-rc.2 or newer) are not installed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, realpathSync } from 'node:fs';
@@ -20,14 +20,14 @@ async function load(name) {
 
 const cordis = await load('@deepseek-ai/cordis');
 const toolsPkg = await load('@deepseek-ai/dsh-tools');
-const executorPkg = await load('@deepseek-ai/dsh-tool-executor-native');
+const registryPkg = await load('@deepseek-ai/dsh-tool-registry-native');
 const scopePkg = await load('@deepseek-ai/dsh-scope');
 const promptPkg = await load('@deepseek-ai/dsh-system-prompt');
 const testkit = await load('@deepseek-ai/dsh-agent-loop-testkit');
 const llmPkg = await load('@deepseek-ai/dsh-llm');
 const sessionPkg = await load('@deepseek-ai/dsh-session');
 
-const hasTools = [cordis, toolsPkg, executorPkg, scopePkg, promptPkg].every(Boolean);
+const hasTools = [cordis, toolsPkg, registryPkg, scopePkg, promptPkg].every(Boolean);
 const hasLoop = hasTools && [testkit, llmPkg, sessionPkg].every(Boolean);
 const needs = (ok, why) => (ok ? {} : { skip: `${why} is not installed` });
 
@@ -35,10 +35,17 @@ const needs = (ok, why) => (ok ? {} : { skip: `${why} is not installed` });
 
 async function mountTools() {
   const ctx = new cordis.Context();
+  // 0.3.0's SystemPrompt waits for a session-projection registry before it
+  // provides systemPrompt, and ToolsService waits for SystemPrompt. The stub
+  // returns the real SectionAdmissions shape ({ sections, complete, needsRebuild }).
+  ctx.provide('sessionProjections', {
+    register: async () => ({ stateOf: () => ({ sections: [], complete: false, needsRebuild: false }), dispose() {} }),
+  });
   await ctx.plugin(promptPkg.default, {});
   await ctx.plugin(toolsPkg.default);
-  // DSH 0.2.2 separates tool registration from its selected executor.
-  await ctx.plugin(executorPkg);
+  // 0.3.0 drops the separate executor plugin: tools owns execution and the
+  // native registry plugin installs the root registry with setRoot().
+  await ctx.plugin(registryPkg.default ?? registryPkg);
   return ctx;
 }
 
@@ -55,7 +62,7 @@ const mcpHook = (server) => ({ type: 'mcp_tool', server, tool: 'scan', input: { 
 const payload = JSON.stringify({ tool_input: { file_path: '/p/a.js' } });
 const options = (agent) => ({ timeoutMs: 5000, agent });
 
-test('mcp_tool hook: a global tool runs through the real ToolRuntime.execute', needs(hasTools, 'dsh-tools'), async () => {
+test('mcp_tool hook: a global tool runs through the real ToolRuntime.execute', needs(hasTools, 'the DSH tool runtime'), async () => {
   const ctx = await mountTools();
   ctx.tools.register(echoTool('mcp__srv__scan'));
   const runner = createModelRunners(ctx, {}).mcp_tool;
@@ -64,7 +71,7 @@ test('mcp_tool hook: a global tool runs through the real ToolRuntime.execute', n
   await ctx.fiber.dispose();
 });
 
-test('mcp_tool hook: a tool that only the calling agent has connected runs for that agent only', needs(hasTools, 'dsh-tools'), async () => {
+test('mcp_tool hook: a tool that only the calling agent has connected runs for that agent only', needs(hasTools, 'the DSH tool runtime'), async () => {
   const ctx = await mountTools();
   const owner = { id: 'owner', session: { id: 'owner' } };
   const other = { id: 'other', session: { id: 'other' } };
@@ -86,7 +93,7 @@ test('mcp_tool hook: a tool that only the calling agent has connected runs for t
   await ctx.fiber.dispose();
 });
 
-test('mcp_tool hook: an unknown tool and a failing tool are failed runs', needs(hasTools, 'dsh-tools'), async () => {
+test('mcp_tool hook: an unknown tool and a failing tool are failed runs', needs(hasTools, 'the DSH tool runtime'), async () => {
   const ctx = await mountTools();
   ctx.tools.register({ ...echoTool('mcp__srv__scan'), execute: async () => { throw new Error('database is down'); } });
   const runner = createModelRunners(ctx, {}).mcp_tool;

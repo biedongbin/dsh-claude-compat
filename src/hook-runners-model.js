@@ -98,9 +98,9 @@ async function runMcpToolHook(ctx, support, hook, payload, { timeoutMs, agent })
     if (missing.length > 0) {
       console.warn(`dsh-claude-compat: mcp_tool hook ${name}: no field of the hook input at ${missing.map((path) => `\${${path}}`).join(', ')}; sent as empty text`);
     }
-    // The executor takes a batch on 0.2.2 and one call on earlier releases; the
-    // compatibility layer picks the contract. The timeout also bounds an
-    // executor that does not honor cancellation.
+    // The tool service takes a batch ({ calls, signal, agent }) on every
+    // supported release. The timeout also bounds an executor that does not
+    // honor cancellation.
     const result = await Promise.race([
       executeToolCall(tools, {
         type: 'tool-call', id: callId, name, arguments: JSON.stringify(input),

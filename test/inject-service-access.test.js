@@ -1,4 +1,4 @@
-// Cordis 4 (DSH 0.2.2-rc.1 and newer) throws when a plugin reads a service it
+// Cordis 4 (DSH 0.3.0-rc.2 and newer) throws when a plugin reads a service it
 // never declared in `inject`, and `?.` cannot guard a property read that throws
 // from inside the read. The hook payload resolves the optional working-directory
 // service on every tool call, so one bare `ctx.workingDirectory` read failed

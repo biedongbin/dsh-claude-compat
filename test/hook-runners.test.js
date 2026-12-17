@@ -88,7 +88,7 @@ test('buildPrompt replaces every $ARGUMENTS, or appends the input', () => {
 
 // ─── mcp_tool runner ─────────────────────────────────────────────────────────
 
-// DSH 0.2.2 executes wire calls in batches. Keep the recorded test invocations
+// DSH 0.3.0 executes wire calls in batches. Keep the recorded test invocations
 // normalized so individual hook assertions remain focused on their behavior.
 function fakeTools(handler, { scoped = new Map() } = {}) {
   const calls = [];
@@ -96,7 +96,7 @@ function fakeTools(handler, { scoped = new Map() } = {}) {
   const visible = (name, scope) => global(name) || (scope !== undefined && scoped.get(scope)?.has(name) === true);
   return {
     calls,
-    setExecutor() {},
+    setRoot() {},
     get: (name, scope) => (visible(name, scope) ? { name } : undefined),
     execute: async (batch) => {
       assert.equal(batch.calls.length, 1, 'one historical hook call in a native batch');

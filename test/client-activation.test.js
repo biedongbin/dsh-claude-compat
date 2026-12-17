@@ -115,6 +115,36 @@ test('a broken slot inject costs the panels that use it, not the entry', () => {
   } finally { log.restore(); clearBootError(); }
 });
 
+test('the main surface waits for ui-layout to declare its slot', () => {
+  const document = fakeDocument();
+  globalThis.document = document;
+  const module = loadClient();
+  const log = captureConsole();
+  try {
+    const pending = [];
+    const ctx = context({
+      inject: (name, callback) => {
+        if (name === 'main') {
+          pending.push(callback);
+          return () => {};
+        }
+        return callback();
+      },
+    });
+
+    assert.equal(module.apply(ctx), undefined, 'the entry activates before ui-layout');
+    assert.equal(ctx.registrations.filter((options) => options.name === 'main').length, 0,
+      'main is not registered before its slot exists');
+    assert.equal(pending.length, 1, 'the main surface waits for the declaration');
+
+    pending[0]();
+    assert.deepEqual(ctx.registrations.map((options) => options.name).filter((name) => name === 'main'), ['main'],
+      'the main panel registers once ui-layout declares the slot');
+    assert.equal(globalThis.__DSH_CLAUDE_COMPAT_BOOT_ERROR__, undefined, 'the delayed registration is not a boot failure');
+    assert.equal(document.appended.length, 0, 'no banner for the delayed main panel');
+  } finally { log.restore(); clearBootError(); }
+});
+
 test('when no surface can register the entry fails loudly and leaves a banner', () => {
   const document = fakeDocument();
   globalThis.document = document;

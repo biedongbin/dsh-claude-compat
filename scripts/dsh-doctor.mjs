@@ -73,7 +73,7 @@ function readJson(path) {
 
 // ── Version window: does this host even claim to support the plugin? ────────
 //
-// Only the newest two releases are supported. DSH's own preflight reads
+// Only the current published release is supported. DSH's own preflight reads
 // `engines.dsh` and declares a host outside it "confirmed incompatible", which
 // hides the plugin from discovery and blocks updates — so that failure needs a
 // sentence, not a mystery.
