@@ -4,13 +4,23 @@
 
 本项目所有重要变更记录于此。版本遵循 [SemVer](https://semver.org/)。
 
-## [2.1.0] — 2026-12-16
+## [2.1.0] — 2026-12-17
+
+### 修复
+- **在 DSH 0.3 上点击侧栏「Claude 桥接」入口现在可以打开面板。** `main` 由 `ui-layout` 在注册 `root` 时作为子 slot 声明，可能晚于本插件激活；面板现在通过 `slots.inject` 等待该声明，仅在宿主的 `inject` 不适用于 `main` 时回退到直接注册（[#18](https://github.com/biedongbin/dsh-claude-compat/pull/18)）。
 
 ### 变更
-- **受支持版本改为 DSH 0.3.0-rc.2。** `engines.dsh` 与三个带范围的 peer 改为 `>=0.3.0-rc.2 <0.4.0-0`，`devDependencies` 同步到该版本。
+- **受支持版本改为 DSH 0.3.0-rc.2（[#19](https://github.com/biedongbin/dsh-claude-compat/pull/19)）。** `engines.dsh` 与三个带范围的 peer 改为 `>=0.3.0-rc.2 <0.4.0-0`，`devDependencies` 同步到该版本。
 - **工具执行器探测跟随 0.3.0 的契约。** 0.3.0 从 `dsh-tools` 删除了 `setExecutor`，改用 `setRoot` 安装的根注册表；插件现在要求该契约，仍通过 `execute({ calls, signal, agent })` 发送单次批量调用。
 - **会话导入在 0.3.0 上保留准入校验。** `dsh-session` 移除了 `Session.fromRestore`；导入路径现在直接用 `checkSessionLog` 校验。
 - **测试与运行时检查跟随新契约。** hook-runtime 夹具改为挂载 `@deepseek-ai/dsh-tool-registry-native` 取代已移除的 `dsh-tool-executor-native`，使真实注册表的工具测试在 0.3.0 上恢复运行；SystemPrompt 夹具提供 session-projection 注册表，HTTP 传输夹具改为注册 `connection.authentication` 提供者而非已删除的构造函数回调，`check:runtimes` 改探测 `setRoot` 与 MCP 客户端的 `apply` 导出。
+- **开发依赖可通过普通 `npm ci` 安装。** `@deepseek-ai/cordis-plugin-include` 与 `@deepseek-ai/cordis-plugin-loader` 固定为 `1.2.0`，与 Cordis `4.2.0` 及 DSH `0.3.0-rc.2` 匹配，lockfile 统一从公共 npm registry 解析。
+
+### 验证
+- 干净检出执行 `npm ci` 通过。
+- `npm run check` 在 Node 22.22.1 上通过：**872 个测试，870 通过，0 失败，2 跳过**（跳过项需要可选 AgentLoop testkit）。
+- `npm run check:runtimes -- 0.3.0-rc.2` 通过：插件调用的八项契约均存在。
+- `npm run check:smoke` 在隔离的 DSH 0.3.0-rc.2 `dsh web` 上通过：6/6 项检查，包括客户端激活、slot 注册以及侧栏入口打开库存面板。
 
 ## [2.0.2] — 2026-12-13
 

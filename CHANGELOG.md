@@ -4,13 +4,23 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 
 All notable changes to this project are documented here. Versions follow [SemVer](https://semver.org/).
 
-## [2.1.0] — 2026-12-16
+## [2.1.0] — 2026-12-17
+
+### Fixed
+- **Clicking the Claude Bridge sidebar entry now opens its panel on DSH 0.3.** `main` is declared by `ui-layout` as a child of its `root` registration and can land after this plugin activates; the panel now waits for that declaration through `slots.inject`, falling back to a plain register only on hosts whose inject cannot be used for `main` ([#18](https://github.com/biedongbin/dsh-claude-compat/pull/18)).
 
 ### Changed
-- **DSH 0.3.0-rc.2 is now the supported release.** `engines.dsh` and the three ranged peers moved to `>=0.3.0-rc.2 <0.4.0-0`, and `devDependencies` follow that release.
+- **DSH 0.3.0-rc.2 is now the supported release ([#19](https://github.com/biedongbin/dsh-claude-compat/pull/19)).** `engines.dsh` and the three ranged peers moved to `>=0.3.0-rc.2 <0.4.0-0`, and `devDependencies` follow that release.
 - **The tool executor probe follows the 0.3.0 contract.** 0.3.0 dropped `setExecutor` from `dsh-tools` in favour of a root registry installed with `setRoot`; the plugin now requires that contract and still sends one batch through `execute({ calls, signal, agent })`.
 - **Session import keeps its admission check on 0.3.0.** `Session.fromRestore` was removed from `dsh-session`; the import path now validates with `checkSessionLog` directly.
 - **Tests and the runtime check follow the new contracts.** The hook-runtime fixture mounts `@deepseek-ai/dsh-tool-registry-native` in place of the removed `dsh-tool-executor-native`, so the real-registry tool tests run on 0.3.0; the SystemPrompt fixture provides a session-projection registry, the HTTP transport fixture registers a `connection.authentication` provider instead of the removed constructor callbacks, and `check:runtimes` probes `setRoot` and the MCP client's `apply` export.
+- **Development dependencies install cleanly with npm.** `@deepseek-ai/cordis-plugin-include` and `@deepseek-ai/cordis-plugin-loader` are pinned to `1.2.0`, matching Cordis `4.2.0` and DSH `0.3.0-rc.2`, and the lockfile resolves from the public npm registry.
+
+### Verification
+- `npm ci` passes from a clean checkout.
+- `npm run check` passes on Node 22.22.1: **872 tests, 870 passed, 0 failed, 2 skipped** (the skips need the optional AgentLoop testkit).
+- `npm run check:runtimes -- 0.3.0-rc.2` passes: all eight contracts this plugin calls are exported.
+- `npm run check:smoke` passes against an isolated `dsh web` on DSH `0.3.0-rc.2`: 6/6 checks, including client activation, slot registration, and the sidebar entry opening the inventory panel.
 
 ## [2.0.2] — 2026-12-13
 
