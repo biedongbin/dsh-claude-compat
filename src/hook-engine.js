@@ -88,10 +88,21 @@ function applyOnFailure(run, hook, event) {
  *   `hooks` are the records from loadHookSettings. `runners` overrides the runner of a handler
  *   type (the types that need DSH, and tests). An `agent` hook does not run for an agent that
  *   `isMuted` names, so an agent hook cannot start itself again. Every other hook still runs there,
- *   so a deny guard also applies to the tools of a verifier subagent.
+ *   so a deny guard also applies to the tools of a verifier subagent. `hooksFor(spec)` optionally
+ *   resolves the hook set per event, because a session can sit in another project; undefined falls
+ *   back to `hooks`.
  */
-export function createHookEngine({ hooks: initial, config, runners, isMuted, rewake, track = (promise) => promise }) {
+export function createHookEngine({ hooks: initial, hooksFor, config, runners, isMuted, rewake, track = (promise) => promise }) {
   const hooks = initial;
+
+  // The hook set for one fire: a deployment resolves hooks per session (per-session project root),
+  // and the resolver returns the records for this fire or undefined to use the startup set.
+  function setFor(spec) {
+    if (hooksFor === undefined) return hooks;
+    const resolved = hooksFor(spec);
+    return Array.isArray(resolved) ? resolved : hooks;
+  }
+
   const matchers = new Map();
 
   // One predicate per (event, matcher), built once. A pattern that does not parse is reported once.
@@ -118,7 +129,7 @@ export function createHookEngine({ hooks: initial, config, runners, isMuted, rew
   // An event with no subject (Stop, UserPromptSubmit, ...) takes no matcher. Claude Code ignores
   // a matcher there, so the hook always runs.
   function eligible(event, spec, muted) {
-    return hooks.filter((hook) => {
+    return setFor(spec).filter((hook) => {
       if (hook.event !== event) return false;
       if (spec.subject !== undefined && !subjectMatches(hook, spec)) return false;
       if (muted && hook.type === 'agent') return false;
@@ -172,7 +183,9 @@ export function createHookEngine({ hooks: initial, config, runners, isMuted, rew
 
   return {
     has(event) {
-      return hooks.some((hook) => hook.event === event);
+      // With a per-session resolver any session can carry a hook for any event, so the bridges
+      // register their listeners without consulting the startup set.
+      return hooksFor !== undefined || hooks.some((hook) => hook.event === event);
     },
 
     /** The events that at least one hook uses. */

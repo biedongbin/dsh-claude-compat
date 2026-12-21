@@ -1,6 +1,7 @@
 // dsh-claude-compat: Claude Code hooks bridged onto DSH.
 //
-// Hooks are read from ~/.claude/settings.json and <projectRoot>/.claude/settings.json.
+// Hooks are read from ~/.claude/settings.json and <projectRoot>/.claude/settings.json. The project
+// root follows the session directory, and falls back to the directory DSH started in.
 // The project file is applied last, so its entry wins when both are identical.
 // Handler types: command (/bin/sh -c, or direct with `args`), http, mcp_tool,
 // prompt, agent. Hooks get a Claude-style JSON payload. Decisions follow Claude
@@ -12,7 +13,7 @@
 // (runners), hook-output.js (decisions), hook-engine.js (runs one event), and
 // the hook-bridge-*.js files (one DSH extension point each).
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { CLAUDE_EVENTS, UNSUPPORTED_EVENTS } from './hook-events.js';
 import { createHookEngine } from './hook-engine.js';
@@ -40,11 +41,13 @@ export { compileMatcher } from './hook-engine.js';
  * The settings files that hooks come from, in the order they apply: user, project,
  * then project-local. A later file wins when two entries are identical.
  * @param {object} config plugin config
+ * @param {string} [cwd] the directory to resolve the project root from; the directory DSH started
+ *   in by default. A session resolves from its own directory instead.
  * @returns {{path: string, source: string}[]}
  */
-export function settingsFiles(config) {
+export function settingsFiles(config, cwd = process.cwd()) {
   const files = [{ path: join(resolveUserClaudeDir(config.userClaudeDir), 'settings.json'), source: 'user_settings' }];
-  const root = findProjectRootSync(process.cwd(), config.projectRootMarkers);
+  const root = findProjectRootSync(cwd, config.projectRootMarkers);
   if (root !== undefined) {
     files.push({ path: join(root, '.claude', 'settings.json'), source: 'project_settings' });
     files.push({ path: join(root, '.claude', 'settings.local.json'), source: 'local_settings' });
@@ -53,12 +56,49 @@ export function settingsFiles(config) {
 }
 
 // Combined hooks map. A later file wins same (event, matcher, handler) keys. The project is the one
-// that DSH started in: hooks load once at startup, before any session has a directory.
-export function loadHookSettings(config) {
+// that DSH started in by default; a session resolves from its own directory instead (see
+// createSessionHooks).
+export function loadHookSettings(config, cwd = process.cwd()) {
   const combined = {};
-  const projectDir = findProjectRootSync(process.cwd(), config.projectRootMarkers) ?? process.cwd();
-  for (const { path } of settingsFiles(config)) applySettingsFile(combined, path, projectDir);
+  const projectDir = findProjectRootSync(cwd, config.projectRootMarkers) ?? cwd;
+  for (const { path } of settingsFiles(config, cwd)) applySettingsFile(combined, path, projectDir);
   return combined;
+}
+
+/**
+ * Hooks for one agent: the user settings plus the project settings of the agent's own directory.
+ * A DSH session carries a cwd, and can sit in a different project from the directory DSH started
+ * in, so the project root resolves per session instead of once at startup. Events without an agent
+ * keep the startup set. Results are cached per project root, and the cache refreshes when any of
+ * the settings files changes.
+ * @param {object} config plugin config
+ * @param {{cwd(agent: object): string}} support the agent support surface
+ * @returns {{hooksFor(spec: object): object[] | undefined}}
+ */
+export function createSessionHooks(config, support) {
+  const cache = new Map();
+  const stampOf = (file) => {
+    try {
+      const stat = statSync(file.path);
+      return `${stat.mtimeMs}:${stat.size}`;
+    } catch {
+      return 'missing';
+    }
+  };
+  return {
+    hooksFor(spec) {
+      if (spec?.agent === undefined) return undefined;
+      const cwd = support.cwd(spec.agent);
+      const root = findProjectRootSync(cwd, config.projectRootMarkers) ?? cwd;
+      const files = settingsFiles(config, cwd);
+      const signature = files.map(stampOf).join('|');
+      const hit = cache.get(root);
+      if (hit !== undefined && hit.signature === signature) return hit.hooks;
+      const hooks = Object.values(loadHookSettings(config, cwd));
+      cache.set(root, { signature, hooks });
+      return hooks;
+    },
+  };
 }
 
 function warnAt(path, message) {
@@ -138,8 +178,10 @@ function addHandler(combined, scope, raw) {
 export function registerHooks(ctx, config, { runners, intervalMs } = {}) {
   const hooks = Object.values(loadHookSettings(config));
   const support = createSupport(ctx);
+  const sessionHooks = createSessionHooks(config, support);
   const engine = createHookEngine({
     hooks,
+    hooksFor: (spec) => sessionHooks.hooksFor(spec),
     config,
     runners: { ...createModelRunners(ctx, support), ...runners },
     isMuted: support.isHookAgent,
